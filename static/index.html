@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Memo Analyzer</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0a0f0f; color: #fff; min-height: 100vh; padding: 40px 20px; }
+        .container { max-width: 820px; margin: 0 auto; }
+
+        .hero { margin-bottom: 36px; }
+        .hero h1 { font-size: 2.2rem; font-weight: 700; color: #4dd9d9; margin-bottom: 8px; }
+        .hero p { color: #7a9e9e; font-size: 1rem; line-height: 1.6; max-width: 600px; }
+
+        .card { background: #111a1a; border: 1px solid #1e3030; border-radius: 14px; padding: 24px; margin-bottom: 20px; }
+        .card-title { font-size: 0.8rem; color: #4dd9d9; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 16px; font-weight: 600; }
+
+        .input-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+        .mode-card { background: #0d1818; border: 2px solid #1e3030; border-radius: 12px; padding: 20px; cursor: pointer; transition: border-color 0.2s; }
+        .mode-card.active { border-color: #4dd9d9; }
+        .mode-card h3 { font-size: 1rem; margin-bottom: 6px; }
+        .mode-card p { font-size: 0.82rem; color: #7a9e9e; }
+
+        button { padding: 10px 22px; border-radius: 8px; border: none; cursor: pointer; font-size: 0.95rem; font-weight: 600; transition: all 0.2s; }
+        #recordBtn { background: #e53e3e; color: white; width: 100%; padding: 14px; font-size: 1rem; border-radius: 10px; }
+        #recordBtn.recording { background: #9b2c2c; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+        #submitBtn { background: #4dd9d9; color: #0a0f0f; width: 100%; padding: 14px; font-size: 1rem; border-radius: 10px; font-weight: 700; margin-top: 16px; }
+        #submitBtn:hover { background: #38b2b2; }
+        #submitBtn:disabled { background: #1e3030; color: #4a7070; cursor: not-allowed; }
+
+        .file-drop { border: 2px dashed #1e3030; border-radius: 10px; padding: 32px; text-align: center; cursor: pointer; transition: border-color 0.2s; }
+        .file-drop:hover, .file-drop.dragover { border-color: #4dd9d9; }
+        .file-drop p { color: #7a9e9e; font-size: 0.9rem; margin-bottom: 8px; }
+        .file-drop span { font-size: 0.8rem; color: #4a7070; }
+        #fileInput { display: none; }
+
+        .voice-row { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+        .voice-row label { font-size: 0.85rem; color: #7a9e9e; white-space: nowrap; }
+        select { background: #0d1818; color: #fff; border: 1px solid #1e3030; padding: 8px 12px; border-radius: 8px; font-size: 0.9rem; flex: 1; }
+
+        #status { margin-top: 12px; font-size: 0.88rem; color: #7a9e9e; min-height: 20px; }
+        #status.error { color: #fc8181; }
+        #status.success { color: #4dd9d9; }
+
+        .results { display: none; }
+        .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+        .tag { display: inline-block; background: #1e3030; color: #4dd9d9; padding: 5px 12px; border-radius: 20px; font-size: 0.82rem; margin: 3px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+        th { text-align: left; padding: 8px 10px; color: #7a9e9e; border-bottom: 1px solid #1e3030; font-weight: 500; }
+        td { padding: 8px 10px; border-bottom: 1px solid #0d1818; }
+        .sentiment-positive { color: #68d391; font-weight: 600; font-size: 1.1rem; }
+        .sentiment-negative { color: #fc8181; font-weight: 600; font-size: 1.1rem; }
+        .sentiment-neutral { color: #fbd38d; font-weight: 600; font-size: 1.1rem; }
+        #transcript { line-height: 1.7; color: #c8e0e0; font-size: 0.95rem; }
+        #summaryText { color: #7a9e9e; font-size: 0.9rem; margin-bottom: 12px; line-height: 1.6; }
+        audio { width: 100%; margin-top: 8px; }
+
+        .section-panel { display: none; }
+        .section-panel.active { display: block; }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <div class="hero">
+        <h1>🎙 Voice Memo Analyzer</h1>
+        <p>Record a spoken memo or upload an audio file. Azure AI will transcribe it, extract key topics and entities, analyze sentiment, and read back a spoken summary.</p>
+    </div>
+
+    <div class="card">
+        <div class="card-title">Step 1 — Choose Input Method</div>
+        <div class="input-modes">
+            <div class="mode-card active" id="modeRecordCard" onclick="switchMode('record')">
+                <h3>🎤 Record</h3>
+                <p>Use your microphone to record a memo live in the browser.</p>
+            </div>
+            <div class="mode-card" id="modeUploadCard" onclick="switchMode('upload')">
+                <h3>📁 Upload File</h3>
+                <p>Upload a pre-recorded audio file (WAV, MP3, M4A, OGG).</p>
+            </div>
+        </div>
+
+        <!-- Record panel -->
+        <div class="section-panel active" id="recordPanel">
+            <button id="recordBtn" onclick="toggleRecording()">🎤 Start Recording</button>
+        </div>
+
+        <!-- Upload panel -->
+        <div class="section-panel" id="uploadPanel">
+            <div class="file-drop" id="fileDrop" onclick="document.getElementById('fileInput').click()">
+                <p>Click to browse or drag and drop your audio file here</p>
+                <span>Supported formats: WAV, MP3, M4A, OGG, WebM</span>
+            </div>
+            <input type="file" id="fileInput" accept=".wav,.mp3,.m4a,.ogg,.webm,audio/*">
+        </div>
+
+        <div class="voice-row">
+            <label>AI Voice:</label>
+            <select id="voiceSelect">
+                <option value="en-US-JennyNeural">Jenny — Friendly</option>
+                <option value="en-US-GuyNeural">Guy — Casual</option>
+                <option value="en-US-AriaNeural">Aria — Energetic</option>
+            </select>
+        </div>
+
+        <button id="submitBtn" disabled onclick="submitAudio()">▶ Analyze Memo</button>
+        <div id="status"></div>
+    </div>
+
+    <div class="results" id="results">
+        <div class="card">
+            <div class="card-title">Transcript</div>
+            <p id="transcript"></p>
+        </div>
+
+        <div class="result-grid">
+            <div class="card">
+                <div class="card-title">Sentiment</div>
+                <p id="sentiment"></p>
+            </div>
+            <div class="card">
+                <div class="card-title">Key Phrases</div>
+                <div id="keyPhrases"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">Named Entities</div>
+            <table>
+                <thead><tr><th>Entity</th><th>Type</th><th>Confidence</th></tr></thead>
+                <tbody id="entitiesTable"></tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <div class="card-title">AI Summary (Audio)</div>
+            <p id="summaryText"></p>
+            <audio id="audioPlayer" controls></audio>
+        </div>
+    </div>
+
+</div>
+<script>
+    let mediaRecorder;
+    let audioChunks = [];
+    let recordedBlob = null;
+    let uploadedFile = null;
+    let currentMode = "record";
+
+    function switchMode(mode) {
+        currentMode = mode;
+        document.getElementById("modeRecordCard").classList.toggle("active", mode === "record");
+        document.getElementById("modeUploadCard").classList.toggle("active", mode === "upload");
+        document.getElementById("recordPanel").classList.toggle("active", mode === "record");
+        document.getElementById("uploadPanel").classList.toggle("active", mode === "upload");
+        recordedBlob = null;
+        uploadedFile = null;
+        document.getElementById("submitBtn").disabled = true;
+        setStatus("");
+    }
+
+    async function toggleRecording() {
+        const btn = document.getElementById("recordBtn");
+        if (mediaRecorder && mediaRecorder.state === "recording") {
+            mediaRecorder.stop();
+            btn.textContent = "🎤 Start Recording";
+            btn.classList.remove("recording");
+            return;
+        }
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            audioChunks = [];
+            mediaRecorder = new MediaRecorder(stream);
+            mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+            mediaRecorder.onstop = () => {
+                recordedBlob = new Blob(audioChunks, { type: "audio/webm" });
+                setStatus("✅ Recording saved — click Analyze Memo to continue.");
+                document.getElementById("submitBtn").disabled = false;
+            };
+            mediaRecorder.start();
+            btn.textContent = "⏹ Stop Recording";
+            btn.classList.add("recording");
+            setStatus("🔴 Recording... click Stop when done.");
+        } catch (e) {
+            setStatus("Microphone access denied. Please allow microphone permissions.", "error");
+        }
+    }
+
+    document.getElementById("fileInput").addEventListener("change", () => {
+        uploadedFile = document.getElementById("fileInput").files[0];
+        if (uploadedFile) {
+            setStatus(`✅ File selected: ${uploadedFile.name}`);
+            document.getElementById("submitBtn").disabled = false;
+        }
+    });
+
+    const fileDrop = document.getElementById("fileDrop");
+    fileDrop.addEventListener("dragover", e => { e.preventDefault(); fileDrop.classList.add("dragover"); });
+    fileDrop.addEventListener("dragleave", () => fileDrop.classList.remove("dragover"));
+    fileDrop.addEventListener("drop", e => {
+        e.preventDefault();
+        fileDrop.classList.remove("dragover");
+        uploadedFile = e.dataTransfer.files[0];
+        if (uploadedFile) {
+            setStatus(`✅ File dropped: ${uploadedFile.name}`);
+            document.getElementById("submitBtn").disabled = false;
+        }
+    });
+
+    async function submitAudio() {
+        const file = uploadedFile || recordedBlob;
+        if (!file) { setStatus("Please record or upload audio first.", "error"); return; }
+
+        setStatus("⏳ Processing your memo — this may take 10–20 seconds...");
+        document.getElementById("submitBtn").disabled = true;
+        document.getElementById("results").style.display = "none";
+
+        const formData = new FormData();
+        const filename = uploadedFile ? uploadedFile.name : "recording.webm";
+        formData.append("audio", file, filename);
+        formData.append("voice", document.getElementById("voiceSelect").value);
+
+        try {
+            const res = await fetch("/process", { method: "POST", body: formData });
+            const data = await res.json();
+            if (data.error) { setStatus("Error: " + data.error, "error"); document.getElementById("submitBtn").disabled = false; return; }
+
+            setStatus("✅ Analysis complete!", "success");
+            document.getElementById("submitBtn").disabled = false;
+            document.getElementById("results").style.display = "block";
+            document.getElementById("transcript").textContent = data.transcript || "No speech detected";
+            document.getElementById("summaryText").textContent = data.summary || "";
+
+            const label = data.sentiment?.label || "neutral";
+            const sentimentEl = document.getElementById("sentiment");
+            sentimentEl.textContent = label.charAt(0).toUpperCase() + label.slice(1);
+            sentimentEl.className = "sentiment-" + label;
+
+            document.getElementById("keyPhrases").innerHTML = (data.key_phrases || []).map(p => `<span class="tag">${p}</span>`).join("") || "<span style='color:#4a7070'>None detected</span>";
+
+            document.getElementById("entitiesTable").innerHTML = (data.entities || []).map(e =>
+                `<tr><td>${e.text}</td><td>${e.category}</td><td>${(e.confidence * 100).toFixed(0)}%</td></tr>`
+            ).join("") || `<tr><td colspan="3" style="color:#4a7070">No entities detected</td></tr>`;
+
+            if (data.audio_base64) {
+                document.getElementById("audioPlayer").src = "data:audio/mp3;base64," + data.audio_base64;
+            }
+
+            window.scrollTo({ top: document.getElementById("results").offsetTop - 20, behavior: "smooth" });
+
+        } catch (err) {
+            setStatus("Error: " + err.message, "error");
+            document.getElementById("submitBtn").disabled = false;
+        }
+    }
+
+    function setStatus(msg, type = "") {
+        const el = document.getElementById("status");
+        el.textContent = msg;
+        el.className = type;
+    }
+</script>
+</body>
+</html>
