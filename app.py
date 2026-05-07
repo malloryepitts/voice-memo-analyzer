@@ -271,7 +271,8 @@ def process():
             with tracer.start_as_current_span("stage.text_to_speech") as tts_span:
                 t0 = time.perf_counter()
                 summary = build_summary(lang_result)
-                tts_result = synthesize(summary)
+                voice = request.form.get("voice", "en-US-JennyNeural")
+                tts_result = synthesize(summary, voice=voice)
                 tts_ms = (time.perf_counter() - t0) * 1000
                 tts_span.set_attribute("char_count", len(summary))
                 tts_span.set_attribute("duration_ms", tts_ms)
